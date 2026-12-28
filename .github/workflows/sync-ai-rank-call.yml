@@ -1,0 +1,48 @@
+name: Sync AI rank call data
+
+on:
+  schedule:
+    # GenRank는 일요일에 새 주를 공개한다. 월요일 07:00 KST에 받고, 실패하면 앞 주 파일이 그대로 남는다.
+    - cron: '0 22 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-ai-rank-call
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: GenRank API에서 새 주 받기
+        env:
+          GENRANK_API_KEY: ${{ secrets.GENRANK_API_KEY }}
+        run: |
+          if [ -n "$GENRANK_API_KEY" ]; then
+            node scripts/sync-ai-rank-call.mjs
+          else
+            # 키가 없는 복사본에서는 공개 화면이 같은 스크립트로 받아 둔 파일을 쓴다.
+            curl -fsSL https://raw.githubusercontent.com/yuli3/tools-oiyo/main/src/data/ai-rank-call/week.json -o src/data/ai-rank-call/week.json
+          fi
+      - name: Commit if changed
+        run: |
+          git add src/data/ai-rank-call/week.json
+          if git diff --cached --quiet; then
+            echo "바뀐 자료가 없어요."
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "chore(ai-rank-call): GenRank 이번 주 자료 $(date -u +%F)"
+          git pull --rebase origin main
+          git push origin HEAD:main

@@ -1,0 +1,119 @@
+---
+import "../../styles/ai-rank-call.css"
+interface Props { title: string; description: string; image?: string }
+const { title, description, image = "/ai-rank-call/og.png" } = Astro.props
+const url = new URL(Astro.url.pathname, Astro.site).href
+const og = new URL(image, Astro.site).href
+---
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#ffe45c" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={url} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={url} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={og} />
+    <meta property="og:locale" content="ko_KR" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script is:inline>
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+      if (location.hostname === 'tools.oiyo.net') {
+        gtag('js', new Date()); gtag('config', 'G-915L6V38X6', { page_location: location.href.split('#')[0] });
+        var s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=G-915L6V38X6'; document.head.appendChild(s);
+      }
+    </script>
+  </head>
+  <body>
+    <a data-ui="skip" href="#main">본문으로 가기</a>
+    <header><a href="/ko/ai-rank-call/">그 1위, 어디서요?</a><span>광고 전화 되묻기</span></header>
+    <main id="main"><slot /></main>
+    <footer>
+      <p><strong>출처: <a href="https://www.genrank.com/ko-kr">GenRank.com</a></strong> AI 답변 자료는 매주 새로 받아요. 가게 이름은 AI 답변에 나온 것일 뿐, 광고 전화와 아무 관계가 없어요.</p>
+      <p>이 화면은 법률 상담이 아니에요. 특정 업체가 사기라고 판단하지 않아요.</p>
+      <p><a href="https://github.com/yuli3/ai-rank-call">소스 코드</a> <a href="/">OIYO 도구</a></p>
+    </footer>
+
+    <dialog id="big" aria-label="되물을 말 크게 보기"><p></p><button type="button">닫기</button></dialog>
+
+    <script>
+      const big = document.querySelector<HTMLDialogElement>("#big")!
+      big.querySelector("button")!.addEventListener("click", () => big.close())
+
+      /** 다음 월요일 아침 10시(한국 시간) 일정 파일을 내려준다. */
+      function saveMonday(title: string) {
+        const day = new Date(Date.now() + 9 * 3600_000)
+        day.setUTCDate(day.getUTCDate() + ((8 - day.getUTCDay()) % 7 || 7))
+        const date = day.toISOString().slice(0, 10).replaceAll("-", "")
+        const page = location.href.split("#")[0]
+        const ics = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//OIYO//ai-rank-call//KO", "BEGIN:VEVENT", `UID:${date}-${page.split("/").at(-2)}@tools.oiyo.net`, `DTSTAMP:${date}T000000Z`, `DTSTART:${date}T010000Z`, `DTEND:${date}T011000Z`, `SUMMARY:${title}`, `DESCRIPTION:${page}`, `URL:${page}`, "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${title}`, "TRIGGER:PT0M", "END:VALARM", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n")
+        const link = document.createElement("a")
+        link.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }))
+        link.download = "ai-rank-call.ics"
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
+      }
+
+      // 매주 월요일에 새 자료를 받는다. 열흘이 넘었으면 받기에 실패한 것이라 화면에 알린다.
+      for (const note of document.querySelectorAll<HTMLElement>("[data-ui='late']"))
+        note.hidden = Date.now() - Date.parse(note.dataset.week!) < 10 * 86400_000
+
+      document.addEventListener("click", async (event) => {
+        const button = (event.target as Element).closest<HTMLButtonElement>("button[data-do]")
+        if (!button) return
+        const label = (button.dataset.label ??= button.textContent!)
+        const say = (text: string) => {
+          button.textContent = text
+          setTimeout(() => { button.textContent = label }, 2000)
+        }
+        const copy = (text: string) => navigator.clipboard.writeText(text)
+        if (button.dataset.do === "later") {
+          saveMonday(button.dataset.title!)
+          return
+        }
+        if (button.dataset.do === "share") {
+          const page = { title: button.dataset.title!, url: location.href.split("#")[0] }
+          try {
+            if (navigator.share) await navigator.share(page)
+            else { await copy(`${page.title} ${page.url}`); say("주소를 복사했어요") }
+          } catch (error) {
+            if ((error as Error).name !== "AbortError") say("주소창에서 복사해 주세요")
+          }
+          return
+        }
+        const line = button.dataset.line!
+        if (button.dataset.do === "speak") {
+          if (!("speechSynthesis" in window)) { say("이 기기는 말하지 못해요"); return }
+          speechSynthesis.cancel()
+          const speech = new SpeechSynthesisUtterance(line)
+          speech.lang = "ko-KR"
+          speech.rate = 0.95
+          speech.onstart = () => { button.textContent = "말하는 중" }
+          speech.onend = () => { button.textContent = label }
+          speech.onerror = () => say("소리를 내지 못했어요")
+          speechSynthesis.speak(speech)
+          return
+        }
+        if (button.dataset.do === "big") {
+          big.querySelector("p")!.textContent = line
+          big.showModal()
+          return
+        }
+        try {
+          await copy(line)
+          say("복사했어요")
+        } catch {
+          say("길게 눌러 복사해 주세요")
+        }
+      })
+    </script>
+  </body>
+</html>

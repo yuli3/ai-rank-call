@@ -1,0 +1,13 @@
+{
+  "name": "ai-rank-call",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "test": "node --test src/lib/ai-rank-call/facts.test.mjs",
+    "sync": "node scripts/sync-ai-rank-call.mjs"
+  },
+  "dependencies": { "@astrojs/sitemap": "^3.7.0", "astro": "7.4.13" }
+}

@@ -1,0 +1,35 @@
+---
+import { data } from "../../data/ai-rank-call"
+interface Props { trade?: string; region?: string }
+const { trade, region } = Astro.props
+const uniq = <T,>(list: T[], key: (x: T) => string) => [...new Map(list.map((x) => [key(x), x])).values()]
+const trades = uniq(data.places, (p) => p.trade)
+const regions = uniq(data.places, (p) => p.region)
+const order = ["서울", "경기", "부산", "대구", "인천", "광주", "대전", "울산", "세종", "제주", "그 밖의 도시"]
+const groups = order.map((g) => ({ g, list: regions.filter((r) => r.group === g).sort((a, b) => a.regionName.localeCompare(b.regionName, "ko")) })).filter((x) => x.list.length)
+const known = data.places.map((p) => `${p.trade.split("-").at(-1)}-${p.region}`).join(" ")
+---
+<form data-ui="pick" data-known={known}>
+  <label>동네<select name="region">{groups.map(({ g, list }) => <optgroup label={g}>{list.map((r) => <option value={r.region} selected={r.region === region}>{r.regionName}</option>)}</optgroup>)}</select></label>
+  <label>업종<select name="trade">{trades.map((t) => <option value={t.trade.split("-").at(-1)} selected={t.trade === trade}>{t.tradeName}</option>)}</select></label>
+  <button data-ui="go" type="submit">이번 주 AI 답 보기</button>
+</form>
+<p data-ui="src" id="pick-note" role="status"></p>
+<script>
+  const note = document.querySelector("#pick-note")!
+  let slow: ReturnType<typeof setTimeout>
+  // 뒤로 돌아왔을 때 앞서 띄운 안내를 지운다.
+  addEventListener("pageshow", () => { clearTimeout(slow); note.textContent = "" })
+  document.querySelector<HTMLFormElement>("form[data-ui='pick']")?.addEventListener("submit", (event) => {
+    event.preventDefault()
+    const form = event.currentTarget as HTMLFormElement
+    const pick = new FormData(form)
+    const slug = `${pick.get("trade")}-${pick.get("region")}`
+    if (!navigator.onLine) note.textContent = "인터넷이 끊겨 있어요. 위의 되물을 말은 지금도 읽을 수 있어요."
+    else if (form.dataset.known!.split(" ").includes(slug)) {
+      note.textContent = "여는 중이에요."
+      slow = setTimeout(() => { note.textContent = "여는 데 오래 걸려요. 되물을 말은 지금도 읽을 수 있어요. 버튼을 다시 눌러도 돼요." }, 3000)
+      location.href = `/ko/ai-rank-call/${slug}/`
+    } else note.textContent = "이 동네의 이 업종은 아직 재지 않아요. 다른 업종이나 가까운 동네를 골라 주세요."
+  })
+</script>
